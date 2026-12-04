@@ -3,21 +3,10 @@ import threading
 import random
 from smbus2 import SMBus
 
-
-# ============================================================
-# PCA9685 CONFIGURATION
-# ============================================================
-
 PCA9685_ADDRESS = 0x40
-
-# Software I2C bus:
-# GPIO17 = SDA
-# GPIO27 = SCL
 I2C_BUS = 3
-
 PWM_FREQUENCY = 50
 OSCILLATOR_FREQUENCY = 27000000
-
 PWM_MIN_US = 1200
 PWM_MAX_US = 2400
 
@@ -34,10 +23,6 @@ I2C_LOCK = threading.RLock()
 MOTION_LOCK = threading.RLock()
 CONTROL_LOCK = threading.Lock()
 
-# ============================================================
-# GLOBAL CONTROL VARIABLES
-# ============================================================
-
 auto_mode = False
 auto_action = "5"
 
@@ -49,10 +34,6 @@ camera_stop_event = threading.Event()
 oled_stop_event = threading.Event()
 movement_stop_event = threading.Event()
 
-
-# ============================================================
-# PCA9685 LOW LEVEL FUNCTIONS
-# ============================================================
 
 def i2c_write(register, value):
     with I2C_LOCK:
@@ -73,48 +54,33 @@ def i2c_write_block(register, data):
 
 
 def pca9685_init():
-
     i2c_write(0x00, 0x10)
-
     time.sleep(0.01)
-
     i2c_write(0xFE, PRESCALE)
-
     i2c_write(0x00, 0x20)
-
     time.sleep(0.01)
-
     i2c_write(0x01, 0x04)
-
     print("[PCA9685] Initialized")
 
 
 def angle_to_pwm(angle):
-
     pulse_us = (
         PWM_MIN_US +
         (angle / 180.0) *
         (PWM_MAX_US - PWM_MIN_US)
     )
-
     period_us = 1000000 / PWM_FREQUENCY
-
     count = int(
         pulse_us * 4096 / period_us
     )
-
     return max(0, min(4095, count))
 
 
 def set_pwm(channel, angle):
-
     angle = max(0, min(180, angle))
-
     pwm_value = angle_to_pwm(angle)
-
     on_count = 0
     off_count = pwm_value
-
     register = 0x06 + 4 * channel
 
     data = [
@@ -128,37 +94,49 @@ def set_pwm(channel, angle):
 
 
 # ============================================================
+# SERVO 14 CONTROL - PCA9685 CHANNEL 13
+# ============================================================
+
+servo14_angle = 165
+
+
+def control_servo14(command):
+    global servo14_angle
+
+    if command == "w":
+        servo14_angle = min(180, servo14_angle + 10)
+
+    elif command == "s":
+        servo14_angle = max(0, servo14_angle - 10)
+
+    set_pwm(13, servo14_angle)
+
+    print(f"[SERVO 14] s13 angle: {servo14_angle} degrees")
+
+
+# ============================================================
 # SERVO VARIABLES
 # ============================================================
 
 s0 = 90
 s1 = 165
-
 s2 = 90
 s3 = 165
-
 s4 = 90
 s5 = 165
-
 s6 = 90
 s7 = 165
-
 s8 = 90
 s9 = 165
-
 s10 = 90
 s11 = 165
-
 s12 = 90
 s13 = 165
-
 s14 = 90
 s15 = 165
 
 
-
 def update_servos():
-
     global s0, s1, s2, s3
     global s4, s5, s6, s7
     global s8, s9, s10, s11
@@ -171,12 +149,12 @@ def update_servos():
         s12, s13, s14, s15
     ]
 
+    # Preserve independently controlled Servo 14.
+    servo_values[13] = servo14_angle
+
     with I2C_LOCK:
-
         for channel, angle in enumerate(servo_values):
-
             pwm_value = angle_to_pwm(angle)
-
             register = 0x06 + 4 * channel
 
             data = [
@@ -198,7 +176,6 @@ def update_servos():
 # ============================================================
 
 def stop_robot():
-
     global s0, s1, s2, s3
     global s4, s5, s6, s7
     global s8, s9, s10, s11
@@ -206,389 +183,260 @@ def stop_robot():
 
     s0 = 30
     s1 = 170
-
     s2 = 130
     s3 = 170
-
     s4 = 0
     s5 = 170
-
     s6 = 30
     s7 = 0
+    s8 = 120
+    s9 = 20
+    s10 = 20
+    s11 = 10
+    s12 = 90
+    s13 = 90
+    s14 = 90
+    s15 = 90
+
+    update_servos()
 
     s8 = 120
     s9 = 20
-
     s10 = 20
     s11 = 10
-
     s12 = 90
     s13 = 90
-
     s14 = 90
-    s15 = 90   
+    s15 = 90
 
     update_servos()
 
 
 def forward():
-
     global s0, s1, s2, s3
     global s4, s5, s6, s7
     global s8, s9, s10, s11
 
     print("[ROBOT] Forward")
 
-    # --------------------------------------------------------
-    # STEP 1
-    # --------------------------------------------------------
-
     s2 = 130
     s3 = 50
-
     s6 = 30
     s7 = 150
-
     s10 = 20
     s11 = 160
-
     s0 = 30
     s1 = 170
-
     s4 = 0
     s5 = 170
-
     s8 = 120
     s9 = 20
 
-
     update_servos()
-
     time.sleep(0.3)
-
-    # --------------------------------------------------------
-    # STEP 2
-    # --------------------------------------------------------
 
     s2 = 40
     s3 = 50
-
     s6 = 150
     s7 = 150
-
     s10 = 150
     s11 = 160
-
     s0 = 160
     s1 = 170
-
     s4 = 110
     s5 = 170
-
     s8 = 50
     s9 = 20
 
     update_servos()
-
     time.sleep(0.3)
-
-    # --------------------------------------------------------
-    # STEP 3
-    # --------------------------------------------------------
 
     s2 = 40
     s3 = 170
-
     s6 = 150
     s7 = 0
-
     s10 = 150
     s11 = 10
-
     s0 = 160
     s1 = 160
-
     s4 = 110
     s5 = 160
-
     s8 = 50
     s9 = 20
 
     update_servos()
-
     time.sleep(0.1)
-
-    # --------------------------------------------------------
-    # STEP 4
-    # --------------------------------------------------------
 
     s2 = 40
     s3 = 170
-
     s6 = 150
     s7 = 0
-
     s10 = 150
     s11 = 10
-
     s0 = 160
     s1 = 0
-
     s4 = 110
     s5 = 10
-
     s8 = 50
     s9 = 180
 
     update_servos()
-
     time.sleep(0.3)
-
-    # --------------------------------------------------------
-    # STEP 5
-    # --------------------------------------------------------
 
     s2 = 40
     s3 = 170
-
     s6 = 150
     s7 = 0
-
     s10 = 150
     s11 = 10
-
     s0 = 30
     s1 = 0
-
     s4 = 0
     s5 = 10
-
     s8 = 120
     s9 = 180
 
     update_servos()
-
     time.sleep(0.3)
-
-    # --------------------------------------------------------
-    # STEP 6
-    # --------------------------------------------------------
 
     s2 = 130
     s3 = 170
-
     s6 = 30
     s7 = 0
-
     s10 = 20
     s11 = 10
-
     s0 = 30
     s1 = 160
-
     s4 = 0
     s5 = 170
-
     s8 = 120
     s9 = 20
 
     update_servos()
-
     time.sleep(0.3)
 
 
 def right():
-
     global s0, s1, s2, s3
     global s4, s5, s6, s7
     global s8, s9, s10, s11
 
     print("[ROBOT] Right")
 
-    # --------------------------------------------------------
-    # STEP 1
-    # --------------------------------------------------------
-
     s2 = 90
     s3 = 170
-
     s6 = 90
     s7 = 0
-
     s10 = 90
     s11 = 10
-
     s0 = 90
     s1 = 160
-
     s4 = 90
     s5 = 170
-
     s8 = 90
     s9 = 20
 
     update_servos()
-
     time.sleep(0.2)
-
-    # --------------------------------------------------------
-    # STEP 2
-    # --------------------------------------------------------
 
     s2 = 90
     s3 = 50
-
     s6 = 90
     s7 = 150
-
     s10 = 90
     s11 = 160
-
     s0 = 90
     s1 = 160
-
     s4 = 90
     s5 = 170
-
     s8 = 90
     s9 = 20
 
     update_servos()
-
     time.sleep(0.2)
-
-    # --------------------------------------------------------
-    # STEP 3
-    # --------------------------------------------------------
 
     s2 = 40
     s3 = 50
-
     s6 = 30
     s7 = 150
-
     s10 = 10
     s11 = 160
-
     s0 = 160
     s1 = 160
-
     s4 = 110
     s5 = 170
-
-    s8 = 120
-    s9 = 20
-    update_servos()
-
-    time.sleep(0.2)
-
-    # --------------------------------------------------------
-    # STEP 4
-    # --------------------------------------------------------
-
-    s2 = 40
-    s3 = 170
-
-    s6 = 30
-    s7 = 0
-
-    s10 = 10
-    s11 = 10
-
-    s0 = 160
-    s1 = 160
-
-    s4 = 110
-    s5 = 170
-
     s8 = 120
     s9 = 20
 
     update_servos()
-
     time.sleep(0.2)
-
-    # --------------------------------------------------------
-    # STEP 5
-    # --------------------------------------------------------
 
     s2 = 40
     s3 = 170
-
     s6 = 30
     s7 = 0
-
     s10 = 10
     s11 = 10
+    s0 = 160
+    s1 = 160
+    s4 = 110
+    s5 = 170
+    s8 = 120
+    s9 = 20
 
+    update_servos()
+    time.sleep(0.2)
+
+    s2 = 40
+    s3 = 170
+    s6 = 30
+    s7 = 0
+    s10 = 10
+    s11 = 10
     s0 = 40
     s1 = 0
-
     s4 = 0
     s5 = 10
-
     s8 = 50
     s9 = 180
 
     update_servos()
-
     time.sleep(0.2)
-
-    # --------------------------------------------------------
-    # STEP 6
-    # --------------------------------------------------------
 
     s2 = 40
     s3 = 170
-
     s6 = 30
     s7 = 0
-
     s10 = 10
     s11 = 10
-
     s0 = 40
     s1 = 160
-
     s4 = 0
     s5 = 170
-
     s8 = 50
     s9 = 20
 
     update_servos()
-
     time.sleep(0.2)
-
-    # --------------------------------------------------------
-    # STEP 7
-    # --------------------------------------------------------
 
     s2 = 90
     s3 = 170
-
     s6 = 90
     s7 = 0
-
     s10 = 90
     s11 = 10
-
     s0 = 90
     s1 = 160
-
     s4 = 90
     s5 = 170
-
     s8 = 90
     s9 = 20
 
     update_servos()
-
     time.sleep(0.2)
 
 
 def left():
-
     global s0, s1, s2, s3
     global s4, s5, s6, s7
     global s8, s9, s10, s11
@@ -596,191 +444,120 @@ def left():
 
     print("LEFT")
 
-    # --------------------------------------------------------
-    # STEP 1
-    # --------------------------------------------------------
-
     s2 = 90
     s3 = 170
-
     s6 = 90
     s7 = 0
-
     s10 = 90
     s11 = 10
-
     s0 = 90
     s1 = 160
-
     s4 = 90
     s5 = 170
-
     s8 = 90
     s9 = 20
 
     update_servos()
-
     time.sleep(0.2)
-
-    # --------------------------------------------------------
-    # STEP 2
-    # --------------------------------------------------------
 
     s2 = 90
     s3 = 170
-
     s6 = 90
     s7 = 0
-
     s10 = 90
     s11 = 10
-
     s0 = 90
     s1 = 0
-
     s4 = 90
     s5 = 10
-
     s8 = 90
     s9 = 180
 
     update_servos()
-
     time.sleep(0.2)
-
-    # --------------------------------------------------------
-    # STEP 3
-    # --------------------------------------------------------
 
     s2 = 40
     s3 = 170
-
     s6 = 30
     s7 = 0
-
     s10 = 20
     s11 = 10
-
     s0 = 160
     s1 = 0
-
     s4 = 110
     s5 = 10
-
     s8 = 120
     s9 = 180
 
     update_servos()
-
     time.sleep(0.2)
-
-    # --------------------------------------------------------
-    # STEP 4
-    # --------------------------------------------------------
 
     s2 = 40
     s3 = 170
-
     s6 = 30
     s7 = 0
-
     s10 = 20
     s11 = 10
-
     s0 = 160
     s1 = 160
-
     s4 = 110
     s5 = 170
-
     s8 = 120
     s9 = 20
 
     update_servos()
-
     time.sleep(0.2)
-
-    # --------------------------------------------------------
-    # STEP 5
-    # --------------------------------------------------------
 
     s2 = 40
     s3 = 50
-
     s6 = 30
     s7 = 150
-
     s10 = 20
     s11 = 160
-
     s0 = 160
     s1 = 160
-
     s4 = 110
     s5 = 170
-
     s8 = 120
     s9 = 20
 
     update_servos()
-
     time.sleep(0.2)
-
-    # --------------------------------------------------------
-    # STEP 6
-    # --------------------------------------------------------
 
     s2 = 130
     s3 = 170
-
     s6 = 150
     s7 = 0
-
     s10 = 150
     s11 = 10
-
     s0 = 40
     s1 = 160
-
     s4 = 0
     s5 = 170
-
     s8 = 50
     s9 = 20
 
     update_servos()
-
     time.sleep(0.2)
-
-    # --------------------------------------------------------
-    # STEP 7
-    # --------------------------------------------------------
 
     s2 = 90
     s3 = 170
-
     s6 = 90
     s7 = 0
-
     s10 = 90
     s11 = 10
-
     s0 = 90
     s1 = 160
-
     s4 = 90
     s5 = 170
-
     s8 = 90
     s9 = 20
 
     update_servos()
-
     time.sleep(0.2)
 
 
 def rest():
-
     global s0, s1, s2, s3
     global s4, s5, s6, s7
     global s8, s9, s10, s11
@@ -789,68 +566,46 @@ def rest():
 
     s2 = 90
     s3 = 170
-
     s6 = 90
     s7 = 0
-
     s10 = 90
     s11 = 10
-
     s0 = 90
     s1 = 160
-
     s4 = 90
     s5 = 170
-
     s8 = 90
     s9 = 20
 
     update_servos()
     time.sleep(1)
-    # --------------------------------------------------------
-    # STEP 2
-    # --------------------------------------------------------
 
     s2 = 90
     s3 = 50
-
     s6 = 90
     s7 = 130
-
     s10 = 90
     s11 = 140
-
     s0 = 90
     s1 = 20
-
     s4 = 90
     s5 = 30
-
     s8 = 90
     s9 = 140
 
     update_servos()
     time.sleep(1.5)
 
-    # --------------------------------------------------------
-    # STEP 3
-    # --------------------------------------------------------
-
     s2 = 90
     s3 = 170
-
     s6 = 90
     s7 = 0
-
     s10 = 90
     s11 = 10
-
     s0 = 90
     s1 = 160
-
     s4 = 90
     s5 = 170
-
     s8 = 90
     s9 = 20
 
@@ -862,18 +617,16 @@ def rest():
 
 
 # ============================================================
-# OLED CONFIGURATION
+# OLED
 # ============================================================
 
 display = None
 
 
 def init_oled():
-
     global display
 
     try:
-
         from luma.core.interface.serial import i2c
         from luma.oled.device import sh1106
 
@@ -891,18 +644,11 @@ def init_oled():
         print("[OLED] Initialized")
 
     except Exception as e:
-
         display = None
-
         print("[OLED] Initialization failed:", e)
 
 
-# ============================================================
-# OLED EYE ANIMATION
-# ============================================================
-
 def oled_animation():
-
     if display is None:
         return
 
@@ -918,9 +664,7 @@ def oled_animation():
     mood_index = 0
 
     while not oled_stop_event.is_set():
-
         try:
-
             mood = moods[mood_index]
 
             image = Image.new(
@@ -932,7 +676,6 @@ def oled_animation():
             draw = ImageDraw.Draw(image)
 
             if mood == "normal":
-
                 draw.ellipse(
                     (20, 15, 50, 48),
                     fill=255
@@ -944,7 +687,6 @@ def oled_animation():
                 )
 
             elif mood == "happy":
-
                 draw.arc(
                     (15, 20, 55, 50),
                     0,
@@ -962,7 +704,6 @@ def oled_animation():
                 )
 
             elif mood == "angry":
-
                 draw.ellipse(
                     (20, 20, 50, 50),
                     fill=255
@@ -986,7 +727,6 @@ def oled_animation():
                 )
 
             elif mood == "sleepy":
-
                 draw.line(
                     (20, 32, 50, 32),
                     fill=255,
@@ -1006,9 +746,7 @@ def oled_animation():
             time.sleep(1)
 
         except Exception as e:
-
             print("[OLED] Animation error:", e)
-
             time.sleep(1)
 
     try:
@@ -1035,48 +773,34 @@ YOLO_CONFIDENCE = 0.35
 YOLO_IMAGE_SIZE = 640
 
 
-# ============================================================
-# AUTOMATIC MOVEMENT ZONE LOGIC
-# ============================================================
-
 def get_zone(x):
-
     if x < 256:
         return 1
-
     elif x < 512:
         return 2
-
     elif x < 768:
         return 3
-
     elif x < 1024:
         return 4
-
     else:
         return 5
 
 
 def zone_to_action(zone):
-
     if zone == 1:
         return "4"
-
     elif zone in (2, 3, 4):
         return "8"
-
     elif zone == 5:
         return "6"
-
     return "5"
 
 
 # ============================================================
-# CAMERA + YOLO + TCP STREAMING THREAD
+# CAMERA + YOLO + TCP STREAMING
 # ============================================================
 
 def camera_stream_worker():
-
     global auto_action
     global detected_zone
     global detected_x
@@ -1085,17 +809,11 @@ def camera_stream_worker():
     print("[CAMERA] Starting camera worker")
 
     try:
-
-        # IMPORTANT:
-        # Keep torch import before cv2.
         import torch
-
         from ultralytics import YOLO
-
         import cv2
         import socket
         import struct
-
         from picamera2 import Picamera2
 
         print("[YOLO] Loading model...")
@@ -1103,10 +821,6 @@ def camera_stream_worker():
         model = YOLO(MODEL_PATH)
 
         print("[YOLO] Model loaded")
-
-        # ----------------------------------------------------
-        # CAMERA INITIALIZATION
-        # ----------------------------------------------------
 
         picam2 = Picamera2()
 
@@ -1122,16 +836,11 @@ def camera_stream_worker():
         )
 
         picam2.configure(camera_config)
-
         picam2.start()
 
         time.sleep(2)
 
         print("[CAMERA] Camera started")
-
-        # ----------------------------------------------------
-        # TCP CONNECTION
-        # ----------------------------------------------------
 
         client_socket = socket.socket(
             socket.AF_INET,
@@ -1156,25 +865,13 @@ def camera_stream_worker():
 
         print("[STREAM] Connected")
 
-        # ----------------------------------------------------
-        # YOLO VARIABLES
-        # ----------------------------------------------------
-
         previous_time = time.time()
-
         fps = 0
-
         frame_count = 0
 
-        # ----------------------------------------------------
-        # MAIN CAMERA LOOP
-        # ----------------------------------------------------
-
         while not camera_stop_event.is_set():
-
             frame = picam2.capture_array()
 
-            # YOLO prediction
             results = model.predict(
                 source=frame,
                 imgsz=YOLO_IMAGE_SIZE,
@@ -1183,22 +880,14 @@ def camera_stream_worker():
             )
 
             result = results[0]
-
-            # Annotated frame
             annotated_frame = result.plot()
-
-            # ------------------------------------------------
-            # DETECTION SELECTION
-            # ------------------------------------------------
 
             selected_x = None
             selected_confidence = -1
             selected_name = None
 
             if result.boxes is not None and len(result.boxes) > 0:
-
                 for box in result.boxes:
-
                     confidence = float(
                         box.conf[0]
                     )
@@ -1212,9 +901,7 @@ def camera_stream_worker():
                     )
 
                     if confidence > selected_confidence:
-
                         selected_confidence = confidence
-
                         selected_x = center_x
 
                         class_id = int(
@@ -1223,70 +910,40 @@ def camera_stream_worker():
 
                         selected_name = model.names[class_id]
 
-            # ------------------------------------------------
-            # AUTOMATIC MODE TARGET UPDATE
-            # ------------------------------------------------
-
             if selected_x is not None:
-
                 zone = get_zone(selected_x)
-
                 action = zone_to_action(zone)
 
                 with CONTROL_LOCK:
-
                     detected_x = selected_x
-
                     detected_zone = zone
-
                     detected_object = selected_name
 
                     if auto_mode:
-
                         auto_action = action
 
             else:
-
                 with CONTROL_LOCK:
-
                     detected_x = None
-
                     detected_zone = None
-
                     detected_object = None
 
                     if auto_mode:
-
                         auto_action = "5"
 
-            # ------------------------------------------------
-            # FPS CALCULATION
-            # ------------------------------------------------
-
             current_time = time.time()
-
             elapsed = current_time - previous_time
 
             if elapsed > 0:
-
                 fps = 1 / elapsed
 
             previous_time = current_time
-
             frame_count += 1
 
-            # ------------------------------------------------
-            # DISPLAY INFORMATION
-            # ------------------------------------------------
-
             with CONTROL_LOCK:
-
                 current_mode = auto_mode
-
                 current_zone = detected_zone
-
                 current_action = auto_action
-
                 current_object = detected_object
 
             mode_text = (
@@ -1316,7 +973,6 @@ def camera_stream_worker():
             )
 
             if current_zone is not None:
-
                 cv2.putText(
                     annotated_frame,
                     f"ZONE: {current_zone}",
@@ -1338,7 +994,6 @@ def camera_stream_worker():
                 )
 
             else:
-
                 cv2.putText(
                     annotated_frame,
                     "NO OBJECT",
@@ -1349,12 +1004,7 @@ def camera_stream_worker():
                     2
                 )
 
-            # ------------------------------------------------
-            # ZONE DIVIDERS
-            # ------------------------------------------------
-
             for x in [256, 512, 768, 1024]:
-
                 cv2.line(
                     annotated_frame,
                     (x, 0),
@@ -1362,10 +1012,6 @@ def camera_stream_worker():
                     (255, 255, 0),
                     2
                 )
-
-            # ------------------------------------------------
-            # JPEG ENCODING
-            # ------------------------------------------------
 
             encode_parameters = [
                 cv2.IMWRITE_JPEG_QUALITY,
@@ -1383,12 +1029,6 @@ def camera_stream_worker():
 
             frame_data = encoded_frame.tobytes()
 
-            # ------------------------------------------------
-            # TCP FRAME TRANSMISSION
-            # ------------------------------------------------
-            # 4-byte big-endian frame length
-            # followed by JPEG image bytes
-
             frame_header = struct.pack(
                 ">I",
                 len(frame_data)
@@ -1398,28 +1038,19 @@ def camera_stream_worker():
                 frame_header + frame_data
             )
 
-        # ----------------------------------------------------
-        # CAMERA CLEANUP
-        # ----------------------------------------------------
-
         picam2.stop()
-
         client_socket.close()
 
         print("[CAMERA] Worker stopped")
 
     except Exception as e:
-
         print("[CAMERA ERROR]", e)
 
         with CONTROL_LOCK:
-
             if auto_mode:
-
                 auto_action = "5"
 
     finally:
-
         camera_stop_event.set()
 
 
@@ -1428,78 +1059,46 @@ def camera_stream_worker():
 # ============================================================
 
 def movement_controller():
-
     print("[AUTO] Movement controller started")
 
     while not movement_stop_event.is_set():
-
         with CONTROL_LOCK:
-
             enabled = auto_mode
-
             action = auto_action
 
-        # ----------------------------------------------------
-        # MANUAL MODE
-        # ----------------------------------------------------
-
         if not enabled:
-
             time.sleep(0.05)
-
             continue
 
-        # ----------------------------------------------------
-        # NO DETECTION / STOP
-        # ----------------------------------------------------
-
         if action == "5":
-
             with MOTION_LOCK:
-
                 with CONTROL_LOCK:
-
                     still_auto = auto_mode
-
                     current_action = auto_action
 
                 if still_auto and current_action == "5":
-
                     stop_robot()
 
             time.sleep(0.05)
-
             continue
 
-        # ----------------------------------------------------
-        # AUTOMATIC MOVEMENT
-        # ----------------------------------------------------
-
         with MOTION_LOCK:
-
             with CONTROL_LOCK:
-
                 still_auto = auto_mode
-
                 current_action = auto_action
 
             if not still_auto:
-
                 continue
 
             if current_action == "4":
-
                 left()
 
             elif current_action == "8":
-
                 forward()
 
             elif current_action == "6":
-
                 right()
 
-        # Small pause between completed gait cycles.
         time.sleep(0.05)
 
     print("[AUTO] Movement controller stopped")
@@ -1510,7 +1109,6 @@ def movement_controller():
 # ============================================================
 
 def main():
-
     global auto_mode
     global auto_action
 
@@ -1519,62 +1117,35 @@ def main():
     movement_thread = None
 
     try:
-
         print("\n===================================")
         print("       CRAB ROBOT SYSTEM")
         print("===================================\n")
 
-        # ----------------------------------------------------
-        # PCA9685 INITIALIZATION
-        # ----------------------------------------------------
-
         pca9685_init()
-
         stop_robot()
-
-        # ----------------------------------------------------
-        # OLED INITIALIZATION
-        # ----------------------------------------------------
 
         init_oled()
 
         if display is not None:
-
             oled_thread = threading.Thread(
                 target=oled_animation,
                 daemon=True
             )
-
             oled_thread.start()
-
-        # ----------------------------------------------------
-        # CAMERA THREAD
-        # ----------------------------------------------------
 
         camera_thread = threading.Thread(
             target=camera_stream_worker,
             daemon=True
         )
-
         camera_thread.start()
-
-        # ----------------------------------------------------
-        # MOVEMENT CONTROLLER THREAD
-        # ----------------------------------------------------
 
         movement_thread = threading.Thread(
             target=movement_controller,
             daemon=True
         )
-
         movement_thread.start()
 
-        # ----------------------------------------------------
-        # KEYBOARD CONTROL
-        # ----------------------------------------------------
-
         print("\n========== ROBOT CONTROLS ==========")
-
         print("m = Toggle AUTO / MANUAL")
         print("8 = Forward")
         print("4 = Left")
@@ -1582,78 +1153,55 @@ def main():
         print("2 = Backward")
         print("5 = Stop")
         print("0 = Rest")
+        print("w = Increase servo 14 (s13) by 10 degrees")
+        print("s = Decrease servo 14 (s13) by 10 degrees")
         print("q = Quit")
-
         print("====================================\n")
 
         while True:
-
             command = input(
                 "Enter command: "
             ).strip().lower()
 
-            # ------------------------------------------------
-            # QUIT
-            # ------------------------------------------------
+            # Servo 14 works in both AUTO and MANUAL modes.
+            if command in ["w", "s"]:
+                control_servo14(command)
+                continue
 
             if command == "q":
-
                 print("[SYSTEM] Shutting down")
-
                 break
 
-            # ------------------------------------------------
-            # MODE TOGGLE
-            # ------------------------------------------------
-
             elif command == "m":
-
                 with CONTROL_LOCK:
-
                     auto_mode = not auto_mode
 
                     if auto_mode:
-
                         auto_action = "5"
 
                     current_mode = auto_mode
 
                 if current_mode:
-
                     print("[MODE] AUTOMATIC MODE ENABLED")
 
                 else:
-
                     print("[MODE] MANUAL MODE ENABLED")
 
-                    # Wait for any current automatic gait
-                    # to finish before stopping.
                     with MOTION_LOCK:
-
                         stop_robot()
 
-            # ------------------------------------------------
-            # MANUAL MODE COMMANDS
-            # ------------------------------------------------
-
             elif command in ["8", "4", "6", "2", "5", "0"]:
-
                 with CONTROL_LOCK:
-
                     current_mode = auto_mode
 
                     if current_mode and command == "5":
-
                         auto_action = "5"
 
                 if current_mode:
-
                     if command == "5":
-
                         print("[AUTO] Stop requested")
 
                     else:
-
                         print(
                             "[CONTROL] Manual commands are disabled "
                             "in automatic mode"
@@ -1661,97 +1209,62 @@ def main():
 
                     continue
 
-                # Execute manual commands
                 with MOTION_LOCK:
-
                     if command == "8":
-
                         forward()
 
                     elif command == "4":
-
                         left()
 
                     elif command == "6":
-
                         right()
 
                     elif command == "2":
-
                         backward()
 
                     elif command == "5":
-
                         stop_robot()
 
                     elif command == "0":
-
                         rest()
 
             else:
-
                 print("[CONTROL] Invalid command")
 
     except KeyboardInterrupt:
-
         print("\n[SYSTEM] Keyboard interrupt")
 
     except Exception as e:
-
         print("[SYSTEM ERROR]", e)
 
     finally:
-
-        # ----------------------------------------------------
-        # SHUTDOWN THREADS
-        # ----------------------------------------------------
-
         print("[SYSTEM] Stopping threads")
 
         camera_stop_event.set()
-
         oled_stop_event.set()
-
         movement_stop_event.set()
 
         with CONTROL_LOCK:
-
             auto_mode = False
-
             auto_action = "5"
 
         if camera_thread is not None:
-
             camera_thread.join(timeout=5)
 
         if movement_thread is not None:
-
             movement_thread.join(timeout=5)
 
         if oled_thread is not None:
-
             oled_thread.join(timeout=3)
 
-        # ----------------------------------------------------
-        # FINAL ROBOT STOP
-        # ----------------------------------------------------
-
         try:
-
             with MOTION_LOCK:
-
                 stop_robot()
 
         except Exception as e:
-
             print("[SYSTEM] Final stop error:", e)
 
-        # ----------------------------------------------------
-        # CLOSE I2C
-        # ----------------------------------------------------
-
         try:
-
             bus.close()
 
         except Exception:
@@ -1760,10 +1273,5 @@ def main():
         print("[SYSTEM] Shutdown complete")
 
 
-# ============================================================
-# PROGRAM ENTRY POINT
-# ============================================================
-
 if __name__ == "__main__":
-
     main()
